@@ -76,6 +76,7 @@ std::string gid_to_str(const RosRmwGid & gid);
 struct GraphMonitorConfiguration
 {
   std::string diagnostic_namespace{"rosgraph"};
+  bool query_node_parameters = true;
 
   struct NodeChecks
   {

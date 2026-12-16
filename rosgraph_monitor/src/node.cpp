@@ -77,6 +77,7 @@ GraphMonitorConfiguration Node::create_graph_monitor_config(
   const rosgraph_monitor::Params::GraphMonitor & gparms = params.graph_monitor;
   GraphMonitorConfiguration gconf;
   gconf.diagnostic_namespace = gparms.diagnostic_namespace;
+  gconf.query_node_parameters = gparms.query_node_parameters;
   gconf.nodes.ignore_prefixes = gparms.nodes.ignore_prefixes;
   gconf.nodes.warn_only_prefixes = gparms.nodes.warn_only_prefixes;
   gconf.continuity.enable = gparms.continuity.enable;
@@ -145,14 +146,23 @@ std::shared_future<void> Node::query_params(
   return std::async(
     std::launch::async,
     [param_client, node_name, callback]() -> void {
-      bool params_received = false;
-      while (!params_received && rclcpp::ok()) {
+      for (int attempt = 1; attempt <= MAX_PARAM_QUERY_RETRIES && rclcpp::ok(); ++attempt) {
         if (!param_client->wait_for_service(std::chrono::seconds(SERVICE_TIMEOUT_S))) {
-          RCLCPP_WARN(
-            rclcpp::get_logger("rosgraph_monitor"),
-            "Parameter service for node %s not available, retrying in %d seconds",
-            node_name.c_str(), SERVICE_TIMEOUT_S);
-          sleep_unless_shutdown(std::chrono::seconds(SERVICE_TIMEOUT_S));
+          if (!rclcpp::ok()) {
+            break;
+          }
+          if (attempt < MAX_PARAM_QUERY_RETRIES) {
+            RCLCPP_WARN(
+              rclcpp::get_logger("rosgraph_monitor"),
+              "Parameter service for node %s not available (%d/%d), retrying in %d seconds",
+              node_name.c_str(), attempt, MAX_PARAM_QUERY_RETRIES, SERVICE_TIMEOUT_S);
+            sleep_unless_shutdown(std::chrono::seconds(SERVICE_TIMEOUT_S));
+          } else {
+            RCLCPP_WARN(
+              rclcpp::get_logger("rosgraph_monitor"),
+              "Parameter service for node %s not available after %d attempts, giving up",
+              node_name.c_str(), MAX_PARAM_QUERY_RETRIES);
+          }
           continue;
         }
 
@@ -162,16 +172,23 @@ std::shared_future<void> Node::query_params(
           if (!rclcpp::ok()) {
             break;
           }
-          RCLCPP_WARN(
-            rclcpp::get_logger("rosgraph_monitor"),
-            "Parameter query for node %s timed out, retrying in %d seconds", node_name.c_str(),
-            SERVICE_TIMEOUT_S);
-          sleep_unless_shutdown(std::chrono::seconds(SERVICE_TIMEOUT_S));
+          if (attempt < MAX_PARAM_QUERY_RETRIES) {
+            RCLCPP_WARN(
+              rclcpp::get_logger("rosgraph_monitor"),
+              "Parameter query for node %s timed out (%d/%d), retrying in %d seconds",
+              node_name.c_str(), attempt, MAX_PARAM_QUERY_RETRIES, SERVICE_TIMEOUT_S);
+            sleep_unless_shutdown(std::chrono::seconds(SERVICE_TIMEOUT_S));
+          } else {
+            RCLCPP_WARN(
+              rclcpp::get_logger("rosgraph_monitor"),
+              "Parameter query for node %s timed out after %d attempts, giving up",
+              node_name.c_str(), MAX_PARAM_QUERY_RETRIES);
+          }
           continue;
         }
 
-        params_received = true;
         callback(list_parameters.get());
+        break;
       }
     });
 }

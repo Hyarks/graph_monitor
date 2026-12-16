@@ -202,15 +202,19 @@ void RosGraphMonitor::update_graph()
   const auto topics_and_types = node_graph_->get_topic_names_and_types();
 
   std::vector<std::string> new_nodes;
+  bool should_query_params = false;
   {
     std::lock_guard<std::mutex> lock(graph_mutex_);
     new_nodes = track_node_updates(node_names);
     track_endpoint_updates(topics_and_types);
+    should_query_params = config_.query_node_parameters;
   }
 
   // Both of these reach back into the tracked state, so neither may run under the lock.
-  for (const auto & node_name : new_nodes) {
-    query_node_parameters(node_name);
+  if (should_query_params) {
+    for (const auto & node_name : new_nodes) {
+      query_node_parameters(node_name);
+    }
   }
   notify_graph_change();
 }
@@ -729,6 +733,10 @@ void RosGraphMonitor::notify_graph_change()
 
 void RosGraphMonitor::query_node_parameters(const std::string & node_name)
 {
+  if (!config_.query_node_parameters || !query_params_) {
+    return;
+  }
+
   auto existing = params_futures_.find(node_name);
   if (existing != params_futures_.end() &&
     existing->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)

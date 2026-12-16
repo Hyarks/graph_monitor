@@ -907,3 +907,24 @@ TEST_F(GraphMonitorTest, rosgraph_query_params_from_one_node) {
   }
   EXPECT_THAT(param_names, testing::UnorderedElementsAre("param1", "param2"));
 }
+
+TEST_F(GraphMonitorTest, rosgraph_skips_param_query_when_disabled) {
+  graphmon_->config().query_node_parameters = false;
+  std::vector<MockedNode> mocked_nodes{
+    MockedNode("/node1", {"param1", "param2"}),
+  };
+
+  set_nodes(mocked_nodes);
+
+  auto rosgraph_msg = await_graphmon_msg_until(
+    [](const rosgraph_monitor_msgs::msg::Graph & msg) {
+      return msg.nodes.size() == 1;
+    },
+    std::chrono::milliseconds(500),
+    "Timed out waiting for graph message"
+  );
+
+  EXPECT_EQ(rosgraph_msg.nodes.size(), 1);
+  EXPECT_EQ(rosgraph_msg.nodes.front().name, "/node1");
+  EXPECT_TRUE(rosgraph_msg.nodes.front().parameters.empty());
+}
