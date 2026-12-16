@@ -32,6 +32,7 @@ namespace rosgraph_monitor
 {
 
 constexpr int SERVICE_TIMEOUT_S = 5;
+constexpr int MAX_PARAM_QUERY_RETRIES = 3;
 
 class Node : public rclcpp::Node
 {

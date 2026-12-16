@@ -10,6 +10,12 @@ rosgraph_monitor:
       type: string
       description: Namespace to put up front of generated diagnostics
       default_value: rosgraph
+    query_node_parameters:
+      type: bool
+      description: |
+        Query parameter lists from discovered nodes via AsyncParametersClient.
+        Set to false to avoid spawning per-node parameter query threads and service clients.
+      default_value: true
     nodes:
       ignore_prefixes:
         type: string_array
